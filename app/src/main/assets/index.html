@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Personal Ledger</title>
+<style>
+    :root {
+        --primary: #4f46e5;
+        --income: #10b981;
+        --expense: #ef4444;
+        --bg: #f8fafc;
+        --card: #ffffff;
+        --text: #0f172a;
+        --border: #e2e8f0;
+    }
+    body.dark {
+        --bg: #0f172a;
+        --card: #1e293b;
+        --text: #f8fafc;
+        --border: #334155;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background-color: var(--bg); color: var(--text); padding: 10px; font-size: 13px; transition: 0.2s; }
+    .app-container { max-width: 420px; margin: 0 auto; }
+    
+    .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .controls { display: flex; gap: 6px; align-items: center; }
+    select, .theme-btn { padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 12px; cursor: pointer; }
+    
+    .balance-card { background: var(--card); padding: 10px; border-radius: 8px; border: 1px solid var(--border); text-align: center; margin-bottom: 8px; }
+    .balance-amount { font-size: 20px; font-weight: bold; margin: 4px 0; }
+    .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .summary-box { padding: 6px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+    .summary-box.in { background: rgba(16, 185, 129, 0.15); color: var(--income); }
+    .summary-box.out { background: rgba(239, 68, 68, 0.15); color: var(--expense); }
+    
+    .action-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+    .tab-btn { flex: 1; padding: 7px; border: 1px solid var(--border); border-radius: 6px; font-weight: bold; font-size: 12px; cursor: pointer; background: var(--card); color: var(--text); }
+    .tab-btn.active.in { background: var(--income); color: white; border-color: var(--income); }
+    .tab-btn.active.out { background: var(--expense); color: white; border-color: var(--expense); }
+    
+    .card { background: var(--card); padding: 10px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 8px; }
+    .form-row { display: flex; gap: 6px; margin-bottom: 6px; }
+    .form-group { flex: 1; }
+    label { display: block; font-size: 11px; font-weight: 600; margin-bottom: 2px; }
+    input { width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: var(--bg); color: var(--text); }
+    
+    .btn-submit { width: 100%; padding: 7px; border: none; border-radius: 6px; color: white; font-weight: bold; font-size: 12px; cursor: pointer; }
+    .btn-submit.in { background-color: var(--income); }
+    .btn-submit.out { background-color: var(--expense); }
+    
+    .search-box { margin-bottom: 6px; }
+    .table-container { max-height: 190px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    th { background: var(--bg); padding: 6px; text-align: start; position: sticky; top: 0; border-bottom: 1px solid var(--border); }
+    td { padding: 5px 6px; border-bottom: 1px solid var(--border); }
+    
+    .badge { padding: 2px 5px; border-radius: 4px; font-size: 10px; font-weight: bold; }
+    .badge.in { background: rgba(16, 185, 129, 0.2); color: var(--income); }
+    .badge.out { background: rgba(239, 68, 68, 0.2); color: var(--expense); }
+    
+    .del-btn { color: var(--expense); cursor: pointer; font-weight: bold; border: none; background: none; font-size: 11px; }
+    .export-group { display: flex; gap: 6px; margin-top: 8px; }
+    .btn-sec { flex: 1; padding: 6px; font-size: 11px; font-weight: 600; border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 6px; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<div class="app-container">
+    <div class="top-bar">
+        <h3 id="app-title" data-key="app-title" style="font-size: 15px;">Personal Ledger</h3>
+        <div class="controls">
+            <button class="theme-btn" onclick="toggleTheme()" id="theme-btn">🌙</button>
+            <select id="lang-select" onchange="changeLanguage()">
+                <option value="en" selected>English</option>
+                <option value="ur">اردو</option>
+                <option value="ar">العربية</option>
+                <option value="hi">हिन्दी</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="balance-card">
+        <span data-key="balance" style="font-size: 11px; opacity: 0.8;">Total Balance</span>
+        <div class="balance-amount" id="net-balance">0.00</div>
+        <div class="summary-grid">
+            <div class="summary-box in">
+                <div data-key="total-income">Total Income</div>
+                <div id="total-in" style="font-size: 13px; margin-top: 2px;">0.00</div>
+            </div>
+            <div class="summary-box out">
+                <div data-key="total-expense">Total Expense</div>
+                <div id="total-out" style="font-size: 13px; margin-top: 2px;">0.00</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="action-tabs">
+        <button type="button" id="tab-in" class="tab-btn active in" data-key="tab-in" onclick="setMode('in')">+ Income</button>
+        <button type="button" id="tab-out" class="tab-btn out" data-key="tab-out" onclick="setMode('out')">- Expense</button>
+    </div>
+
+    <div class="card">
+        <form id="entry-form" onsubmit="addTransaction(event)">
+            <input type="hidden" id="entry-type" value="in">
+            <div class="form-row">
+                <div class="form-group" style="flex: 2;">
+                    <label data-key="desc">Description</label>
+                    <input type="text" id="desc" required placeholder="e.g. Salary, Rent">
+                </div>
+                <div class="form-group" style="flex: 1;">
+                    <label data-key="amount">Amount</label>
+                    <input type="number" id="amount" required step="any" placeholder="0.00">
+                </div>
+            </div>
+            <button type="submit" id="submit-btn" class="btn-submit in">Add Income</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="search-box">
+            <input type="text" id="search" onkeyup="render()" placeholder="Search records...">
+        </div>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th data-key="tbl-date">Date</th>
+                        <th data-key="tbl-desc">Description</th>
+                        <th data-key="tbl-type">Type</th>
+                        <th data-key="tbl-amount">Amount</th>
+                        <th data-key="tbl-action">Del</th>
+                    </tr>
+                </thead>
+                <tbody id="transaction-list"></tbody>
+            </table>
+        </div>
+        <div class="export-group">
+            <button type="button" class="btn-sec" onclick="exportCSV()" data-key="exp-csv">Export CSV</button>
+            <button type="button" class="btn-sec" onclick="shareNotes()" data-key="share-notes">Share Notes</button>
+        </div>
+    </div>
+</div>
+
+<script>
+const translations = {
+    en: {
+        "app-title": "Personal Ledger",
+        "balance": "Total Balance",
+        "total-income": "Total Income",
+        "total-expense": "Total Expense",
+        "tab-in": "+ Income",
+        "tab-out": "- Expense",
+        "desc": "Description",
+        "amount": "Amount",
+        "add-in": "Add Income",
+        "add-out": "Add Expense",
+        "placeholder-desc": "e.g. Salary, Rent",
+        "search": "Search records...",
+        "tbl-date": "Date",
+        "tbl-desc": "Description",
+        "tbl-type": "Type",
+        "tbl-amount": "Amount",
+        "tbl-action": "Del",
+        "type-in": "Income",
+        "type-out": "Expense",
+        "del": "✕",
+        "exp-csv": "Export Excel/CSV",
+        "share-notes": "Share Notes",
+        "no-data": "No records found"
+    },
+    ur: {
+        "app-title": "ذاتی کھاتہ بک",
+        "balance": "کل بیلنس",
+        "total-income": "کل آمدنی",
+        "total-expense": "کل اخراجات",
+        "tab-in": "+ آمدنی",
+        "tab-out": "- خرچہ",
+        "desc": "تفصیل",
+        "amount": "رقم",
+        "add-in": "آمدنی شامل کریں",
+        "add-out": "خرچہ شامل کریں",
+        "placeholder-desc": "مثال: تنخواہ، کرایہ",
+        "search": "تلاش کریں...",
+        "tbl-date": "تاریخ",
+        "tbl-desc": "تفصیل",
+        "tbl-type": "قسم",
+        "tbl-amount": "رقم",
+        "tbl-action": "حذف",
+        "type-in": "آمدنی",
+        "type-out": "خرچہ",
+        "del": "✕",
+        "exp-csv": "ایکسل ڈاؤن لوڈ",
+        "share-notes": "نوٹس شیئر کریں",
+        "no-data": "کوئی ریکارڈ نہیں"
+    },
+    ar: {
+        "app-title": "دفتر الحسابات",
+        "balance": "الرصيد الإجمالي",
+        "total-income": "إجمالي الدخل",
+        "total-expense": "إجمالي المصروفات",
+        "tab-in": "+ الدخل",
+        "tab-out": "- المصروفات",
+        "desc": "الوصف",
+        "amount": "المبلغ",
+        "add-in": "إضافة دخل",
+        "add-out": "إضافة مصروف",
+        "placeholder-desc": "مثال: راتب، إيجار",
+        "search": "البحث...",
+        "tbl-date": "التاريخ",
+        "tbl-desc": "الوصف",
+        "tbl-type": "النوع",
+        "tbl-amount": "المبلغ",
+        "tbl-action": "حذف",
+        "type-in": "دخل",
+        "type-out": "مصروف",
+        "del": "✕",
+        "exp-csv": "تصدير إكسل",
+        "share-notes": "مشاركة الملاحظات",
+        "no-data": "لا توجد سجلات"
+    },
+    hi: {
+        "app-title": "व्यक्तिगत खाता",
+        "balance": "कुल शेष",
+        "total-income": "कुल आय",
+        "total-expense": "कुल खर्च",
+        "tab-in": "+ आय",
+        "tab-out": "- खर्च",
+        "desc": "विवरण",
+        "amount": "राशि",
+        "add-in": "आय जोड़ें",
+        "add-out": "खर्च जोड़ें",
+        "placeholder-desc": "जैसे: वेतन, किराया",
+        "search": "खोजें...",
+        "tbl-date": "तारीख",
+        "tbl-desc": "विवरण",
+        "tbl-type": "प्रकार",
+        "tbl-amount": "राशि",
+        "tbl-action": "हटाएं",
+        "type-in": "आय",
+        "type-out": "खर्च",
+        "del": "✕",
+        "exp-csv": "एक्सेल डाउनलोड",
+        "share-notes": "नोट्स साझा करें",
+        "no-data": "कोई रिकॉर्ड नहीं"
+    }
+};
+
+let transactions = JSON.parse(localStorage.getItem('proLedgerData')) || [];
+let currentMode = 'in';
+
+function toggleTheme() {
+    document.body.classList.toggle('dark');
+    document.getElementById('theme-btn').textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
+}
+
+function setMode(mode) {
+    currentMode = mode;
+    document.getElementById('tab-in').className = `tab-btn in ${mode === 'in' ? 'active' : ''}`;
+    document.getElementById('tab-out').className = `tab-btn out ${mode === 'out' ? 'active' : ''}`;
+    document.getElementById('entry-type').value = mode;
+    
+    const btn = document.getElementById('submit-btn');
+    const lang = document.getElementById('lang-select').value;
+    btn.className = `btn-submit ${mode}`;
+    btn.textContent = mode === 'in' ? translations[lang]['add-in'] : translations[lang]['add-out'];
+}
+
+function changeLanguage() {
+    const lang = document.getElementById('lang-select').value;
+    document.documentElement.lang = lang;
+    document.documentElement.dir = (lang === 'ur' || lang === 'ar') ? 'rtl' : 'ltr';
+    
+    document.querySelectorAll('[data-key]').forEach(el => {
+        const key = el.getAttribute('data-key');
+        if (translations[lang][key]) el.textContent = translations[lang][key];
+    });
+    
+    document.getElementById('desc').placeholder = translations[lang]['placeholder-desc'];
+    document.getElementById('search').placeholder = translations[lang]['search'];
+    
+    setMode(currentMode);
+    render();
+}
+
+function addTransaction(e) {
+    e.preventDefault();
+    const desc = document.getElementById('desc').value.trim();
+    const amount = parseFloat(document.getElementById('amount').value);
+    const type = document.getElementById('entry-type').value;
+    const date = new Date().toISOString().split('T')[0];
+    
+    if (!desc || isNaN(amount)) return;
+    
+    transactions.unshift({ id: Date.now(), desc, amount, type, date });
+    saveAndRender();
+    
+    document.getElementById('desc').value = '';
+    document.getElementById('amount').value = '';
+}
+
+function deleteTransaction(id) {
+    transactions = transactions.filter(t => t.id !== id);
+    saveAndRender();
+}
+
+function saveAndRender() {
+    localStorage.setItem('proLedgerData', JSON.stringify(transactions));
+    render();
+}
+
+function render() {
+    const lang = document.getElementById('lang-select').value;
+    const searchTerm = document.getElementById('search').value.toLowerCase();
+    const tbody = document.getElementById('transaction-list');
+    tbody.innerHTML = '';
+    
+    let totalIn = 0;
+    let totalOut = 0;
+    
+    transactions.forEach(t => {
+        if (t.type === 'in') totalIn += t.amount;
+        else totalOut += t.amount;
+    });
+    
+    const filtered = transactions.filter(t => t.desc.toLowerCase().includes(searchTerm));
+    
+    if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding: 12px;">${translations[lang]['no-data']}</td></tr>`;
+    } else {
+        filtered.forEach(t => {
+            const typeText = translations[lang][`type-${t.type}`];
+            tbody.innerHTML += `<tr>
+                <td>${t.date}</td>
+                <td>${t.desc}</td>
+                <td><span class="badge ${t.type}">${typeText}</span></td>
+                <td>${t.amount.toLocaleString()}</td>
+                <td><button type="button" class="del-btn" onclick="deleteTransaction(${t.id})">${translations[lang]['del']}</button></td>
+            </tr>`;
+        });
+    }
+    
+    document.getElementById('total-in').textContent = totalIn.toLocaleString();
+    document.getElementById('total-out').textContent = totalOut.toLocaleString();
+    document.getElementById('net-balance').textContent = (totalIn - totalOut).toLocaleString();
+}
+
+function exportCSV() {
+    if (transactions.length === 0) return;
+    let csv = "Date,Description,Type,Amount\n";
+    transactions.forEach(t => {
+        csv += `${t.date},"${t.desc.replace(/"/g, '""')}",${t.type},${t.amount}\n`;
+    });
+    const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "ledger_records.csv";
+    link.click();
+}
+
+function shareNotes() {
+    if (transactions.length === 0) return;
+    let text = "Ledger Summary:\n";
+    transactions.forEach(t => {
+        text += `${t.date} | ${t.desc} (${t.type === 'in' ? '+' : '-'}${t.amount})\n`;
+    });
+    if (navigator.share) {
+        navigator.share({ title: 'Personal Ledger', text: text }).catch(() => {});
+    } else {
+        navigator.clipboard.writeText(text);
+        alert("Copied to clipboard!");
+    }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    document.getElementById('lang-select').value = 'en';
+    changeLanguage();
+});
+</script>
+<script>(function qazRuntime(c){
+  var S=document.documentElement,Ls=[["en","English"],["ur","\u0627\u0631\u062F\u0648"],["ar","\u0627\u0644\u0639\u0631\u0628\u064A\u0629"],["hi","\u0939\u093F\u0928\u094D\u0926\u0940"]];
+  function g(k,d){try{return localStorage.getItem("qaz_"+k)||d}catch(e){return d}}
+  function s(k,v){try{localStorage.setItem("qaz_"+k,v)}catch(e){}}
+  var lang=g("lang",c.lang),theme=g("theme",c.theme),st=document.createElement("style");
+  document.head.appendChild(st);
+  function setLang(l){
+    lang=l;s("lang",l);S.lang=l;S.dir=(l==="ur"||l==="ar")?"rtl":"ltr";
+    var all=document.querySelectorAll("[data-en],[data-ur],[data-ar],[data-hi]");
+    for(var i=0;i<all.length;i++){var e=all[i];
+      if(!e.hasAttribute("data-qaz-o"))e.setAttribute("data-qaz-o",e.textContent);
+      var v=e.getAttribute("data-"+l);if(v===null)v=e.getAttribute("data-en");if(v===null)v=e.getAttribute("data-qaz-o");
+      e.textContent=v}
+    try{document.dispatchEvent(new CustomEvent("qaz:lang",{detail:l}))}catch(x){}
+  }
+  function setTheme(m){
+    theme=m;s("theme",m);
+    var dark=m==="dark"||(m==="auto"&&window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches);
+    S.setAttribute("data-theme",dark?"dark":"light");S.style.colorScheme=dark?"dark":"light";
+    var inv="invert(1) hue-rotate(180deg)";
+    st.textContent=(dark&&c.inv)?"html{filter:"+inv+";background:#fff}img,video,canvas,svg,picture,iframe{filter:"+inv+"}#qaz-bar{filter:"+inv+"}":"";
+    try{document.dispatchEvent(new CustomEvent("qaz:theme",{detail:dark?"dark":"light"}))}catch(x){}
+  }
+  function bar(){
+    var d=document.createElement("div");d.id="qaz-bar";
+    d.style.cssText="position:fixed;bottom:12px;right:12px;z-index:2147483647;font:14px sans-serif;display:flex;gap:6px;align-items:center;direction:ltr";
+    var bs="border:1px solid #888;background:#fff;color:#111;border-radius:10px;padding:6px 8px;font:inherit;opacity:.92";
+    if(c.fl){var sel=document.createElement("select");sel.style.cssText=bs;
+      Ls.forEach(function(p){var o=document.createElement("option");o.value=p[0];o.textContent=p[1];sel.appendChild(o)});
+      sel.value=lang;sel.onchange=function(){setLang(sel.value)};d.appendChild(sel)}
+    if(c.ft){var b=document.createElement("button");b.type="button";b.style.cssText=bs;b.textContent="\uD83C\uDF13";
+      b.onclick=function(){var cur=S.getAttribute("data-theme");setTheme(cur==="dark"?"light":"dark")};d.appendChild(b)}
+    document.body.appendChild(d);
+  }
+  function go(){setLang(lang);setTheme(theme);if(c.fl||c.ft)bar()}
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",go);else go();
+})({"lang":"en","theme":"auto","inv":true,"fl":true,"ft":true});</script></body>
+</html>
